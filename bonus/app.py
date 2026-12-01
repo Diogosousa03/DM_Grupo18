@@ -194,11 +194,12 @@ with tab_drill:
                .agg(Members='size', Mean='mean', Median='median',
                     **{'Zeros (%)': lambda s: (s == 0).mean() * 100})
                .round(2).sort_values('Members', ascending=False))
-summary['Note'] = np.where(summary['Members'] < 100, 'Small sample', '')
-small = summary.index[summary['Members'] < 100].tolist()
-if small:
-    st.caption(f"Caution: {', '.join(map(str, small))} has fewer than 100 members, "
-               "so its box and averages are less reliable.")   
+    summary['Note'] = np.where(summary['Members'] < 100, 'Small sample', '')
+    small = summary.index[summary['Members'] < 100].tolist()
+    if small:
+        verb = 'has' if len(small) == 1 else 'have'
+        st.caption(f"Caution: {', '.join(map(str, small))} {verb} fewer than 100 members, "
+                   "so the boxes and averages are less reliable.")
     st.dataframe(summary, use_container_width=True)
 
     st.markdown("**Drill into one segment**")

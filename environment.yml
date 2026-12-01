@@ -14,3 +14,5 @@ dependencies:
   - seaborn>=0.13.2
   - minisom>=2.3.0
   - ydata-profiling
+  - plotly
+  - streamlit
