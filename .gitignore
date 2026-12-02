@@ -5,6 +5,9 @@ __pycache__/
 # Jupyter
 .ipynb_checkpoints/
 
+# Intermediate datasets created by the pre-processing notebooks (save_df / load_df)
+data/interim/
+
 # OS files
 .DS_Store
 Thumbs.db
