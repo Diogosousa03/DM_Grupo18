@@ -23,14 +23,27 @@ INTERIM_DIR = DATA_PATH.parent / "interim"
 MIN_AGE, MAX_AGE = 18, 100
 OPEN_END_DATE = pd.Timestamp("1970-01-01")  # placeholder for contracts that have not ended
 # Date the dataset was extracted: for 92% of the open-ended contracts, last_badge_swipe + days_since_last_visit
-# is exactly this date (checked in 2_DataCleaning, Section 2.4). Reference date for days_since_last_visit.
+# is exactly this date (checked in 2_DataCleaning, Section 2.3.1). Reference date for days_since_last_visit.
 EXTRACTION_DATE = pd.Timestamp("2024-01-01")
 PLACEHOLDER_TEXT = ["unknown", "none", "null", "?", "-", "nan", "", "n/a", "na"]
 
-df_raw = pd.read_csv(DATA_PATH, sep=";")   # untouched copy, kept for before/after comparisons
-df = df_raw.copy()
+# Feature types of the cleaned dataset (checked at the end of 2_DataCleaning, Section 2.6).
+# Each type is treated differently in the next steps (e.g. median vs. mode, scaling vs. encoding).
+# The notebooks work on local copies (e.g. metric_features = METRIC_FEATURES.copy()) and add or remove
+# features from them, so these lists are never changed and the cells can be run more than once.
+ID_COL = ["member_id"]
+METRIC_FEATURES = ["age", "n_colleagues_on_account", "plan_days_per_week", "days_since_last_visit",
+                   "total_visits", "avg_weekly_visits", "entitled_visits_last_period",
+                   "actual_visits_last_period", "meeting_room_hours", "event_space_hours",
+                   "guest_passes_issued", "n_renewals", "lifetime_value"]
+NON_METRIC_FEATURES = ["gender", "country", "industry", "plan_tier"]
+BOOL_FEATURES = ["is_team_account", "uses_meeting_rooms", "uses_event_space", "uses_guest_passes",
+                 "uses_print", "uses_mail_handling", "uses_phone_booths", "uses_day_passes",
+                 "uses_storage", "uses_bike_locker", "is_open_contract", "invalid_membership_dates"]
+DATE_FEATURES = ["membership_start", "membership_end", "last_badge_swipe"]
 
-print("Raw dataset shape (rows, columns):", df_raw.shape)
+# The dataset is NOT read when this module is imported: each notebook loads it explicitly,
+# with load_data() (raw csv, notebooks 1 and 2) or load_df() (dataset saved by the previous notebook)
 
 
 def load_data(path=DATA_PATH):
