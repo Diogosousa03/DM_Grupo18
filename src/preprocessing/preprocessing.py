@@ -42,6 +42,12 @@ BOOL_FEATURES = ["is_team_account", "uses_meeting_rooms", "uses_event_space", "u
                  "uses_storage", "uses_bike_locker", "is_open_contract", "invalid_membership_dates"]
 DATE_FEATURES = ["membership_start", "membership_end", "last_badge_swipe"]
 
+# Features created in 5_FeatureEngineering (from that notebook on, they are added to the local copies of
+# METRIC_FEATURES and NON_METRIC_FEATURES, e.g. metric_features = METRIC_FEATURES + ENGINEERED_METRIC_FEATURES)
+ENGINEERED_METRIC_FEATURES = ["tenure_months", "revenue_per_month", "utilization_rate", "addon_breadth",
+                              "meeting_hours_per_visit", "event_hours_per_visit", "value_per_person"]
+ENGINEERED_NON_METRIC_FEATURES = ["member_status"]
+
 # The dataset is NOT read when this module is imported: each notebook loads it explicitly,
 # with load_data() (raw csv, notebooks 1 and 2) or load_df() (dataset saved by the previous notebook)
 
