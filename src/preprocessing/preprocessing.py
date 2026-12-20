@@ -39,13 +39,23 @@ METRIC_FEATURES = ["age", "n_colleagues_on_account", "plan_days_per_week", "days
 NON_METRIC_FEATURES = ["gender", "country", "industry", "plan_tier"]
 BOOL_FEATURES = ["is_team_account", "uses_meeting_rooms", "uses_event_space", "uses_guest_passes",
                  "uses_print", "uses_mail_handling", "uses_phone_booths", "uses_day_passes",
-                 "uses_storage", "uses_bike_locker", "is_open_contract", "invalid_membership_dates"]
+                 "uses_storage", "uses_bike_locker", "is_open_contract", "invalid_membership_dates",'visits_above_quota']
 DATE_FEATURES = ["membership_start", "membership_end", "last_badge_swipe"]
 
 # Features created in 5_FeatureEngineering (from that notebook on, they are added to the local copies of
 # METRIC_FEATURES and NON_METRIC_FEATURES, e.g. metric_features = METRIC_FEATURES + ENGINEERED_METRIC_FEATURES)
-ENGINEERED_METRIC_FEATURES = ["tenure_months", "revenue_per_month", "utilization_rate", "addon_breadth",
-                              "meeting_hours_per_visit", "event_hours_per_visit", "value_per_person"]
+ENGINEERED_METRIC_FEATURES = [
+    'tenure_months',
+    'revenue_per_month',
+    'utilization_rate',
+    'addon_breadth',
+    'meeting_hours_per_visit',
+    'event_hours_per_visit',
+    'value_per_person',
+    'meeting_room_hours_per_month',
+    'event_space_hours_per_month',
+    'guest_passes_per_month',
+]
 ENGINEERED_NON_METRIC_FEATURES = ["member_status"]
 
 # The dataset is NOT read when this module is imported: each notebook loads it explicitly,
@@ -99,3 +109,93 @@ def load_df(name):
     data = pd.read_pickle(path)
     print(f"Loaded data/interim/{name}.pkl: {data.shape[0]} rows, {data.shape[1]} columns")
     return data
+
+
+DORMANT_DAYS = 90
+
+def add_engineered_features(df, extraction_date=EXTRACTION_DATE, dormant_days=DORMANT_DAYS, ref_stats=None):
+    """
+    Creates the 11 engineered features (10 numerical + member_status).
+    If ref_stats=None, calculates the reference values in the df itself (main dataset).
+    To apply to df_out, pass the ref_stats returned by the call to the main df.
+    """
+    df = df.copy()
+
+    # 1. tenure_months
+    end_date = df['membership_end'].fillna(extraction_date)
+    df['tenure_months'] = (end_date - df['membership_start']).dt.days / 30.4375
+
+    invalid_dates = df['invalid_membership_dates']
+    weeks_from_visits = df['total_visits'] / df['avg_weekly_visits'].replace(0, np.nan)
+    tenure_from_visits = weeks_from_visits * 7 / 30.4375
+
+    valid = ~invalid_dates & (df['tenure_months'] > 0)
+
+    if ref_stats is None:
+        max_tenure = df.loc[valid, 'tenure_months'].max()
+    else:
+        max_tenure = ref_stats['max_tenure']
+
+    df.loc[invalid_dates, 'tenure_months'] = tenure_from_visits[invalid_dates].clip(upper=max_tenure)
+
+    # 2. revenue_per_month (e intensidade mensal normalizada por tenure_months)
+    tenure_safe = df['tenure_months'].replace(0, np.nan)
+    df['revenue_per_month'] = df['lifetime_value'] / tenure_safe
+
+    df['meeting_room_hours_per_month'] = df['meeting_room_hours'] / tenure_safe
+    df['event_space_hours_per_month'] = df['event_space_hours'] / tenure_safe
+    df['guest_passes_per_month'] = df['guest_passes_issued'] / tenure_safe
+
+    if ref_stats is None:
+        valid_mask = ~invalid_dates & (df['tenure_months'] > 0)
+        valid_rev = df.loc[valid_mask, 'revenue_per_month']
+        valid_plans = df.loc[valid_mask, 'plan_tier']
+
+        # Mediana e limite superior realista (p99) por plan_tier nos contratos válidos
+        plan_median_rev = valid_rev.groupby(valid_plans).median()
+        plan_p99_rev = valid_rev.groupby(valid_plans).quantile(0.99)
+
+        ref_stats = {
+            'max_tenure': max_tenure,
+            'plan_median_rev': plan_median_rev,
+            'plan_p99_rev': plan_p99_rev,
+            'valid_rev_min': valid_rev.min(),
+            'valid_rev_max': valid_rev.max(),
+        }
+    else:
+        plan_median_rev = ref_stats['plan_median_rev']
+        plan_p99_rev = ref_stats['plan_p99_rev']
+
+    # Substitui pela mediana do plano se as datas forem inválidas OU se ultrapassar o p99 do plano
+    upper_bound = df['plan_tier'].map(plan_p99_rev)
+    unrealistic_rev = invalid_dates | (df['revenue_per_month'] > upper_bound)
+    df.loc[unrealistic_rev, 'revenue_per_month'] = df.loc[unrealistic_rev, 'plan_tier'].map(plan_median_rev)
+
+    # 3. utilization_rate
+    entitled_safe = df['entitled_visits_last_period'].replace(0, np.nan)
+    df['utilization_rate'] = df['actual_visits_last_period'] / entitled_safe
+
+    # 4. addon_breadth
+    uses_cols = [col for col in df.columns if col.startswith('uses_')]
+    df['addon_breadth'] = df[uses_cols].sum(axis=1)
+
+    # 5. meeting_hours_per_visit & event_hours_per_visit
+    visits_safe = df['total_visits'].replace(0, np.nan)
+    df['meeting_hours_per_visit'] = df['meeting_room_hours'] / visits_safe
+    df['event_hours_per_visit'] = df['event_space_hours'] / visits_safe
+
+    # 6. member_status
+    is_open = df['is_open_contract']
+    df['member_status'] = np.select(
+        [
+            is_open & (df['days_since_last_visit'] <= dormant_days),
+            is_open & (df['days_since_last_visit'] > dormant_days),
+        ],
+        ['Active', 'Dormant'],
+        default='Lost'
+    )
+
+    # 7. value_per_person
+    df['value_per_person'] = df['lifetime_value'] / (df['n_colleagues_on_account'] + 1)
+
+    return df, ref_stats
