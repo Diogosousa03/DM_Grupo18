@@ -58,6 +58,14 @@ ENGINEERED_METRIC_FEATURES = [
 ]
 ENGINEERED_NON_METRIC_FEATURES = ["member_status"]
 
+# Features of each segmentation perspective, chosen in 8_FeatureSelection (Section 8.2). Only the value-based and the
+# behavioral features are used in the clustering; the profiling features are only used to describe the clusters
+VALUE_FEATURES = ["revenue_per_month", "tenure_months", "n_renewals"]
+BEHAVIORAL_FEATURES = ["utilization_rate", "days_since_last_visit", "addon_breadth", "meeting_hours_per_visit",
+                       "event_hours_per_visit"]
+PROFILING_FEATURES = ["age", "gender", "country", "industry", "is_team_account", "n_colleagues_on_account",
+                      "plan_tier", "member_status"]
+
 # The dataset is NOT read when this module is imported: each notebook loads it explicitly,
 # with load_data() (raw csv, notebooks 1 and 2) or load_df() (dataset saved by the previous notebook)
 
