@@ -39,7 +39,7 @@ METRIC_FEATURES = ["age", "n_colleagues_on_account", "plan_days_per_week", "days
 NON_METRIC_FEATURES = ["gender", "country", "industry", "plan_tier"]
 BOOL_FEATURES = ["is_team_account", "uses_meeting_rooms", "uses_event_space", "uses_guest_passes",
                  "uses_print", "uses_mail_handling", "uses_phone_booths", "uses_day_passes",
-                 "uses_storage", "uses_bike_locker", "is_open_contract", "invalid_membership_dates",'visits_above_quota']
+                 "uses_storage", "uses_bike_locker", "is_open_contract", "invalid_membership_dates"]
 DATE_FEATURES = ["membership_start", "membership_end", "last_badge_swipe"]
 
 # Features created in 5_FeatureEngineering (from that notebook on, they are added to the local copies of
@@ -111,6 +111,28 @@ def load_df(name):
     return data
 
 
+def cap_at_quantile(values, groups=None, limits=None, q=0.99):
+    """
+    Winsorizing: replaces the values above the q quantile by that quantile, so that no member is removed.
+    Used in 4_OutliersTreatment (Section 4.3) and in add_engineered_features (revenue_per_month, Section 5.1).
+
+    Parameters:
+        values -> numeric Series
+        groups -> Series with the group of each row, to use one limit per group (default: one limit for all the rows)
+        limits -> limits already computed, e.g. on the main dataset, to apply them to other members
+                  (default: computed from values)
+        q      -> quantile used as the limit
+
+    Returns:
+        capped -> Series with the capped values
+        limits -> limit used (a number, or a Series with one limit per group)
+    """
+    if limits is None:
+        limits = values.quantile(q) if groups is None else values.groupby(groups).quantile(q)
+    upper = limits if groups is None else groups.map(limits)
+    return values.clip(upper=upper), limits
+
+
 DORMANT_DAYS = 90
 
 def add_engineered_features(df, extraction_date=EXTRACTION_DATE, dormant_days=DORMANT_DAYS, ref_stats=None):
@@ -151,9 +173,9 @@ def add_engineered_features(df, extraction_date=EXTRACTION_DATE, dormant_days=DO
         valid_rev = df.loc[valid_mask, 'revenue_per_month']
         valid_plans = df.loc[valid_mask, 'plan_tier']
 
-        # Mediana e limite superior realista (p99) por plan_tier nos contratos válidos
+        # Mediana e limite superior (p99) por plan_tier nos contratos válidos
         plan_median_rev = valid_rev.groupby(valid_plans).median()
-        plan_p99_rev = valid_rev.groupby(valid_plans).quantile(0.99)
+        _, plan_p99_rev = cap_at_quantile(valid_rev, valid_plans)
 
         ref_stats = {
             'max_tenure': max_tenure,
@@ -166,10 +188,10 @@ def add_engineered_features(df, extraction_date=EXTRACTION_DATE, dormant_days=DO
         plan_median_rev = ref_stats['plan_median_rev']
         plan_p99_rev = ref_stats['plan_p99_rev']
 
-    # Substitui pela mediana do plano se as datas forem inválidas OU se ultrapassar o p99 do plano
-    upper_bound = df['plan_tier'].map(plan_p99_rev)
-    unrealistic_rev = invalid_dates | (df['revenue_per_month'] > upper_bound)
-    df.loc[unrealistic_rev, 'revenue_per_month'] = df.loc[unrealistic_rev, 'plan_tier'].map(plan_median_rev)
+    # Datas válidas: valores acima do p99 do plano são limitados ao p99 (winsorizing, como na Secção 4.3)
+    # Datas inválidas: tenure_months é estimado, por isso o valor é substituído pela mediana do plano
+    df['revenue_per_month'], _ = cap_at_quantile(df['revenue_per_month'], df['plan_tier'], limits=plan_p99_rev)
+    df.loc[invalid_dates, 'revenue_per_month'] = df.loc[invalid_dates, 'plan_tier'].map(plan_median_rev)
 
     # 3. utilization_rate
     entitled_safe = df['entitled_visits_last_period'].replace(0, np.nan)
