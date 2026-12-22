@@ -160,7 +160,7 @@ def add_engineered_features(df, extraction_date=EXTRACTION_DATE, dormant_days=DO
 
     df.loc[invalid_dates, 'tenure_months'] = tenure_from_visits[invalid_dates].clip(upper=max_tenure)
 
-    # 2. revenue_per_month (e intensidade mensal normalizada por tenure_months)
+    # 2. revenue_per_month (and monthly use of the services, divided by tenure_months)
     tenure_safe = df['tenure_months'].replace(0, np.nan)
     df['revenue_per_month'] = df['lifetime_value'] / tenure_safe
 
@@ -173,7 +173,7 @@ def add_engineered_features(df, extraction_date=EXTRACTION_DATE, dormant_days=DO
         valid_rev = df.loc[valid_mask, 'revenue_per_month']
         valid_plans = df.loc[valid_mask, 'plan_tier']
 
-        # Mediana e limite superior (p99) por plan_tier nos contratos válidos
+        # Median and upper limit (p99) of each plan_tier, on the contracts with valid dates
         plan_median_rev = valid_rev.groupby(valid_plans).median()
         _, plan_p99_rev = cap_at_quantile(valid_rev, valid_plans)
 
@@ -188,8 +188,8 @@ def add_engineered_features(df, extraction_date=EXTRACTION_DATE, dormant_days=DO
         plan_median_rev = ref_stats['plan_median_rev']
         plan_p99_rev = ref_stats['plan_p99_rev']
 
-    # Datas válidas: valores acima do p99 do plano são limitados ao p99 (winsorizing, como na Secção 4.3)
-    # Datas inválidas: tenure_months é estimado, por isso o valor é substituído pela mediana do plano
+    # Valid dates: values above the p99 of the plan are capped at the p99 (winsorizing, as in Section 4.3)
+    # Invalid dates: tenure_months is estimated, so the value is replaced by the median of the plan
     df['revenue_per_month'], _ = cap_at_quantile(df['revenue_per_month'], df['plan_tier'], limits=plan_p99_rev)
     df.loc[invalid_dates, 'revenue_per_month'] = df.loc[invalid_dates, 'plan_tier'].map(plan_median_rev)
 
