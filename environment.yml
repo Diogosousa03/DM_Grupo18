@@ -13,6 +13,7 @@ dependencies:
   - scikit-learn>=1.7.1
   - seaborn>=0.13.2
   - minisom>=2.3.0
+  - umap-learn
   - ydata-profiling
   - plotly
   - streamlit
