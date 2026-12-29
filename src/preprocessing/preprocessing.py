@@ -122,7 +122,8 @@ def load_df(name):
 def cap_at_quantile(values, groups=None, limits=None, q=0.99):
     """
     Winsorizing: replaces the values above the q quantile by that quantile, so that no member is removed.
-    Used in 4_OutliersTreatment (Section 4.3) and in add_engineered_features (revenue_per_month, Section 5.1).
+    Used in 4_OutliersTreatment (Section 4.3), in add_engineered_features (revenue_per_month, Section 5.1)
+    and in 5_FeatureEngineering (the other 6 ratios, Section 5.1).
 
     Parameters:
         values -> numeric Series
